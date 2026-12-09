@@ -1,0 +1,152 @@
+Bootstrap (Table 7) — N=2^13, one complete CKKS bootstrap, end to end
+======================================================================
+
+Assumes the build in README.md is done and its environment is still live.
+13.2 TB free under build/ for the key store (11.83 TiB), the dump and the proofs.
+
+
+One-line run
+------------
+Steps 1-8 below, unattended (22 h). Full output goes to results/repro_bootstrap_<ts>/;
+the terminal gets one line per step and the summary at the end. Exits 0 iff verify
+ACCEPTs. Step 8 runs only if `sage` is on PATH and LATTICE_ESTIMATOR is set.
+
+LATTICE_ESTIMATOR=/path/to/lattice-estimator bash reproductions/bootstrap.sh
+
+An existing build/verify_gate_13q3d32 is refused; add WIPE=1 to delete it first.
+SUMMARY_ONLY=1 OUT=<run dir> re-prints the summary of a finished run.
+
+
+1. Chain -> 2^13 / q0_60 + 3x31
+-------------------------------
+Edit tools/prime_catalog.spec.yaml, `active:` block only: N_log2: 13, q_count: 3.
+Leave rescaling_factor at 31.
+
+python3 tools/gen_prime_catalog.py --out-profile profiled_LATTIGO_CPU.json
+python3 tools/gen_prime_catalog.py --out-profile profiled_SEAL_CPU.json
+
+At q_count 6 ToyBoot fits the chain and compiles with no bootstrap.
+
+
+2. Rebuild
+----------
+The catalog header changed, and ninja does not relink the Go library on its own.
+
+rm -f build/lib/libLATTIGO_HEVM.so
+(cd $HECATE/build && ninja)
+
+
+3. Fresh HEVM context
+---------------------
+The Python HEVM reuses ~/.hevm/LATTIGO and only regenerates it when absent. A
+context from another N silently breaks the capture (the first capture line
+reads "ring degree 2^14 != the prime catalog's active 2^13").
+
+[ -d ~/.hevm/LATTIGO ] && mv ~/.hevm/LATTIGO ~/.hevm/LATTIGO.old.$(date +%s)
+
+
+4. Trace
+--------
+cd $HECATE/examples
+mkdir -p optimized/dacapo traced
+python3 benchmarks/ToyBoot.py
+cd $HECATE
+
+
+5. Keygen
+---------
+Compiles ToyBoot (--vfhe-q0-bit-width=60 --vfhe-max-level=3 --vfhe-p-bit-width=61
+--vfhe-p-slot-index=1 --vfhe-p-count=2), then gate stages 1-2 (context, client
+setup, public constants), 3+4 (setup probe, plan merge, crs_only keys),
+capture, and 5 (trace-derived keys). The chain/bootstrap environment
+(LOGN 13, QCOUNT 3, Q0BITS 60, PCOUNT 2, C2S/S2C depth 3/2, logscale 55/38) is
+exported inside the script.
+
+bash tools/bake_toyboot_13q3d32.sh 2>&1 | tee bake.log
+
+grep -c '"crs_id"' examples/optimized/dacapo/ToyBoot.30._hecate_ToyBoot.hevm.crs_plan.json
+find build/verify_gate_13q3d32/keys -name '*.crs' | wc -l
+
+Check the key count (1824), not the exit code. Stage 4 is non-fatal by design.
+
+
+6. Prove
+--------
+Gate stages 6 (capture under the setup's context, client boundary pins),
+7 (prove every manifest line) and 8 (independent verify).
+
+bash tools/prove_toyboot_13q3d32.sh 2>&1 | tee prove.log
+
+grep 'vfhe_prove_all\] DONE' prove.log
+cat build/verify_gate_13q3d32/dump/proof_logs/*.log | grep -oE '\[proof-timing\].*' \
+  | awk '{for(i=1;i<=NF;i++){split($i,a,"=");v[a[1]]+=a[2]+0}; n++}
+         END{printf "%d proofs  serial %.0f s  (prove %.0f, board+witness %.0f, crs_load %.0f)\n",
+             n, v["total"]/1000, v["prove"]/1000, v["board+witness"]/1000, v["crs_load"]/1000}'
+
+Prove wall-clock is the DONE line. Serial work is the sum of the per-proof
+[proof-timing] totals (HECATE_PROOF_TIMING=1 is set by the script); do not
+derive it from log-file timestamps. The prover's inline chain check can exit
+non-zero; the verdict is stage 8's.
+
+
+7. Verify (independent)
+-----------------------
+Stage 8 again, standalone. It merges io.expect (stage 6) and the bootstrap
+plan's .expect (stage 3) into verify.expect and runs build/bin/verify with
+--pubconst and --expect.
+
+./bootstrap_verify_gate.sh -w build/verify_gate_13q3d32 \
+  -p examples/optimized/dacapo/ToyBoot.30._hecate_ToyBoot.hevm -f 8 -t 8
+
+
+8. Security estimate
+--------------------
+Needs SageMath and malb/lattice-estimator (git clone, no install). Moduli are
+read from include/vfhe/prime_catalog.json; distributions are the v-lattigo
+defaults. "rough" is core-SVP; "full" is the estimator's default cost model.
+
+LATTICE_ESTIMATOR=/path/to/lattice-estimator sage -python reproductions/lwe_security.sage.py rough
+LATTICE_ESTIMATOR=/path/to/lattice-estimator sage -python reproductions/lwe_security.sage.py full
+
+
+Expected
+--------
+The summary of the run the paper reports.
+
+chain         bootstrap Q 876.5 bits (17 primes) + P 244.0 bits (4x61)
+log2(QP)      1120.5 bits (bootstrap); 242.4 bits (program chain)
+security
+compile       planned keys: 33
+keygen        stage 4: generated=242 failed=0 of 242 (0 retries, 1566 deferred) in 5417s
+              stage 5: crs_ready=930 failed=0 of 930 (0 retries) in 50350s
+CRS           1824 keys used, 11.83 TiB (13.01 TB)
+              (verifier: 1824 distinct; store 1824 keys, 11.83 TiB)
+manifest      930 lines
+rms           0.013491481255830062
+proofs        9686 PASS / 0 FAIL
+prove         22600 s wall (6.28 h)
+serial        94282 s over 9589 timed proofs (prove 55502 / board+witness 22945 / crs_load 15826)
+speed-up      4.17x on 8 GPU(s)
+
+verify        351.51 s (8 threads), 150.66 s (128 threads)
+
+stage 8    verify: ACCEPT
+             plan         undeclared 0 / relabelled 0 / missing 0
+             endpoints    8594 / 9626 pinned / 0 unpinned
+             composition  11575 / 11575 declared edges matched
+             nets         3408741
+             cross-prime  3383296/3383296 shared value(s) agree
+
+total 22 h
+
+The chain is Q = q0_60 + 3x31 | 2x39 | 8x60 | 3x56 and P = 4x61 for bootstrap key
+switching; the program's own P is 61 + 31.
+
+The `security` line is empty because that run was made without sage. Step 8
+on these parameters gives, with the estimator's default cost model, A program
+112.5 / B bootstrapping keys 46.4 / C encapsulation 98.3 bits (Table 7 reports A
+and B), and under core-SVP 80.9 / 11.7 / 204.7 bits.
+
+The serial work of Table 7 and its breakdown in §8.5 come from the per-proof timing lines:
+
+python3 reproductions/bootstrap_breakdown.py build/verify_gate_13q3d32 <prove wall seconds>

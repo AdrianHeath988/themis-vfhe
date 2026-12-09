@@ -1,0 +1,460 @@
+
+# Constraints checked by the generator:
+#   - every prime p satisfies p == 1 (mod 2 * max(N_options))   [NTT-friendly]
+#   - every prime p fits in bit_width bits and uses the full top bit
+#     (p > 2^(bit_width - 1))
+#   - prover_field_bucket_bits documents which prover Field<...> template
+#     the slot will eventually plug into (B28 / B60); the generator just
+#     records the mapping for the prover to consume
+
+version: 1
+
+# Ring dimensions Hecate is allowed to compile against. Each prime in the
+# catalog is NTT-friendly for ALL of these (p == 1 mod 2*N for the max N).
+N_options: [4096, 8192, 16384, 32768, 65536]
+
+# Active FHE configuration: the SINGLE SOURCE OF TRUTH for parameters that
+# multiple consumers (SEAL backend, compiler pass, lattice prover, profile
+# JSON, test drivers) must agree on. Editing values here and re-running
+# tools/gen_prime_catalog.py regenerates:
+#   - include/vfhe/PrimeCatalogGenerated.h  (vfhe::ActiveConfig constexpr)
+#   - profiled_SEAL_CPU.json                 (polynomialDegree / rescalingFactor / level bounds)
+active:
+  N_log2: 14               # polynomial ring degree = 2^N_log2
+  # Q-chain length. Back to 8 (from 12) together with N=2^14: this is the
+  # configuration the vFHE proving path is actually validated at -- the paper's
+  # benchmark, and every historical log in this tree. At 12 limbs / N=2^15 the CRS
+  # keys grow to 28-62 GB each and the prover deadlocks in the last few proofs of a
+  # run (reproduced three times, at 92-95 of 95, GPUs idle with zero I/O), so that
+  # configuration is not currently provable end to end on this host.
+  #
+  # The catalog still CONTAINS all 12 prover-bound chain primes (B28FpParamsBase3..5,
+  # 7..15) and the 13th prime added for that work; only the active chain length is
+  # reduced, so raising q_count back to 12 needs no prime or binding work.
+  #
+  # Ceilings at N=2^14 for reference: security allows log2(Q*P) <= 438 bits, i.e. 13
+  # moduli of this size (12 Q + P is right at that edge, which is why 12 limbs
+  # wanted the bigger ring); prime supply allows 12 Q + 1 P.
+  q_count: 8
+  # scale per CKKS level (bits). MUST match the actual size of the Q-chain primes
+  # this catalog selects: a rescale divides the ciphertext by the real prime q_i, so
+  # the scale after a mul+rescale is Delta^2/q_i. If q_i > 2^rescaling_factor the
+  # scale SHRINKS by (log2 q_i - rescaling_factor) bits on EVERY rescale, and the
+  # loss compounds. It was 25 against primes of 2^27.3..2^31 (see the "28b/29b/31b"
+  # notes in the Q bucket below), which bled ~2..6 bits per rescale: ToyBoot reached
+  # its bootstrap at scale 2^13.8 instead of 2^25 (measured, HECATE_BTP_DEBUG=1) and
+  # bootstrap precision is (fixed circuit noise)/scale, so ~11 lost bits put the
+  # end-to-end RMS at ~0.75 instead of ~2.4e-05.
+  #
+
+  # ---- B and R: MACHINE bandwidths, shared by every CRS cost model ----------
+  #
+  # These two are deployment facts, not per-model constants, which is why they sit
+  # ABOVE the cost-model blocks and carry no model prefix. Every CRS cost model is
+  # denominated against them: the key-switch ladder below, and the region-key
+  # grouping. Retune them on new hardware and every model moves together.
+  #
+  # They are also what the marginal-waste gate theta is MADE of: a rung's benefit is
+  # delta-Waste/R seconds and its cost delta-W/B_eff seconds, so the threshold IS the
+  # ratio R/B_eff. B_eff is the load bandwidth a rung actually costs the wall clock,
+  # which is the measured B divided by the fraction of a load that concurrent proving
+  # does not hide -- see load_overlap_fraction below. With no overlap at all the
+  # threshold would be the raw R/B = 2.29/1.90 = 1.21. That argument only means
+  # anything if ONE B and ONE R describe the whole machine.
+
+  # B — CRS LOAD BANDWIDTH, GB/s: how fast ONE prover process gets key bytes off
+  # disk and into its parsed, resident form.
+  #
+  # MEASURED DIRECTLY (5 x 6.07 GB keys from ~/.hevm/vfhe-crs, replaying
+  # load_crs_only's exact access pattern: mmap + MADV_SEQUENTIAL|WILLNEED, then
+  # resize + one bulk memcpy, destinations held resident):
+  #
+  #   cold  (page cache evicted)     0.287 GB/s     21.0 +/- 0.3 s per 6.07 GB key
+  #   warm  (page cache hot)         1.90  GB/s      3.1 s per key
+  #   warm, 5 concurrent processes   3.89  GB/s aggregate (1.4 GB/s each)
+  #
+  # 1.90 is the WARM SINGLE-PROCESS rate, and it is the right one precisely because
+  # the residency gate exists: a ladder admitted under that gate keeps its working
+  # set in page cache, so it loads warm. Cold (0.287) is what the gate is protecting
+  # against -- it is ~6.6x worse, and it is the same ~3 s/GB the deleted post-thrash
+  # rate recorded. That is the thrash cliff, seen from the other side.
+  #
+  # Two things the measurement settles, both NEGATIVE results worth keeping:
+  #
+  #   1. There is NO fixed per-key cost in either regime -- load time is exactly
+  #      linear in bytes (identical per-key times, 5 keys, both regimes). So the
+  #      old B = 0.63 was not an average hiding a cheaper marginal rate; marginal
+  #      and average are the same number. It was simply a whole-run figure mixing
+  #      cold and warm loads.
+  #   2. The "unexplained" load behaviour in the doc -- adding a 98 GB rung cost
+  #      24 s, i.e. 4.08 GB/s, when delta-W/B predicted 156 s -- is CONCURRENCY,
+  #      not a rate curve. Five concurrent warm loaders aggregate to 3.89 GB/s,
+  #      which is that number. Nothing anomalous is left to explain.
+  #
+  # Warm single-process is also the rate that keeps B dimensionally consistent with
+  # R below, which is likewise per-process. Both scale together with prover count,
+  # so their RATIO is concurrency-invariant -- which is what lets one dimensionless
+  # theta serve every chain length, ring degree and prover count.
+  # RE-BASED from the warm rate to the whole-run rate. 1.90 is warm single-process,
+  # and the block above justifies choosing it by the residency gate: "a ladder
+  # admitted under that gate keeps its working set in page cache, so it loads warm."
+  # THAT GATE NO LONGER EXISTS -- the ladder is now chosen by the marginal cost model
+  # alone (MaintenanceCostModel.h, RESIDENCY IS REPORTED NOT ENFORCED), so nothing
+  # keeps the working set inside the page cache any more, and measured it does not
+  # come close: LeNetSq8's selected K=2 ladder wants 3,379 GB against M = 300 GB, 11x
+  # over. A run touching 3.4 TB through a ~300 GB cache is neither warm nor purely
+  # cold; it is the MIXED regime, and 0.63 is exactly the whole-run figure this tree
+  # measured for that regime before it was split into its cold (0.287) and warm
+  # (1.90) components. Using the warm rate for a working set that cannot stay warm
+  # was the inconsistency; 0.63 removes it.
+  #
+  # This is the only B in the measured range [0.287, 1.90] that leaves comfortable
+  # margin on BOTH gates (theta = R(1-phi)/B = 1.817):
+  #   grouping fires while theta >= 1.010  -> 80% margin
+  #   the ladder holds K = 2 while theta <  3.197 -> 43% margin
+  # so one theta serves both mechanisms and neither sits on a knife edge. Note the
+  # two gates move OPPOSITELY in B -- the ladder BUYS keys and grouping SELLS them,
+  # so a larger B (cheaper bytes) means more rungs and fewer merges. The window
+  # above is where those two demands overlap, and it is not empty.
+  load_bandwidth_gbps: 0.63
+
+  # R — PROVE BANDWIDTH, GB/s: how fast the prover chews through board bytes, the
+  # size-dependent half of  t(size) = tau + size/R. Its partner tau is per proof
+  # PATH and lives with the model that owns it, not here.
+  prove_bandwidth_gbps: 2.29
+
+  # phi — LOAD/PROVE OVERLAP, dimensionless in [0,1): the fraction of a CRS load
+  # whose wall-clock cost is hidden behind proving that is already running.
+  #
+  # This is the term that turns the raw ratio R/B into the gate the compiler
+  # actually applies. delta-W/B prices a rung's load as time nothing hides, but a
+  # real run loads one key while other provers work (read-ahead is on by default,
+  # HECATE_SCHED_PREFETCH), so the marginal wall-clock cost of making a rung
+  # resident is (1-phi)*delta-W/B and the threshold is
+  #
+  #   theta = R / B_eff = R * (1 - phi) / B          [DERIVED, see below]
+  #
+  # 0.50 is CALIBRATED, not measured -- it is the one number in this block that is
+  # not a direct observation, and it is where the calibration now lives. What pins
+  # it is the ladder sweep: on the benchmark eta falls
+  #   K=1->2: 0.89   2->3: 0.25   3->4: 0.16   4->5: 0.15
+  # so any theta in (0.25, 0.89) reproduces the measured optimum K=2, and the same
+  # theta rejects K=2 on the shallow §4.3 variant (eta = 0.29). phi = 0.50 puts
+  # theta at 0.603, inside that window and above its middle, which is where two
+  # independent arguments say to sit:
+  #
+  #   - Waste is denominated in board BYTES, but prove time recovered per byte of
+  #     padding removed is less than proportional: solving the §3 numbers for the
+  #     prove model gives a TIME knee near 13.7 against the SIZE knee L0 = 6.7, so
+  #     a byte-denominated bar understates the real one.
+  #   - It keeps a real margin off the nearest borderline program we have,
+  #     tests/mlir/vFHE/Transform/AssignMaintenanceKeys.mlir (levels 3 and 6) at
+  #     eta = 0.504, which a theta of 0.5 would have split on a 0.8% margin.
+  #
+  # phi = 0.50 says half of a load is hidden. That is a CHECKABLE claim and the
+  # right thing to measure next: instrument the scheduler for time-in-load that
+  # overlaps time-in-prove and this stops being calibrated. Until then it is an
+  # honest single unknown rather than an unexplained threshold.
+  #
+  # Why not phi = 0 (theta = R/B = 1.21)?  Because it was tried. B was re-measured
+  # properly on the theory that R/B failed only because B was an average hiding a
+  # cheaper marginal rate; it was not (load is exactly linear in bytes in both the
+  # cold and warm regimes, so marginal B == average B). Re-basing on the warm rate
+  # moved R/B from 3.6 to 1.21 -- better, but still ABOVE the (0.25, 0.89) window,
+  # so it still rejects a ladder measured 30% faster. Overlap is what is left, and
+  # it is the right sign and roughly the right magnitude for the gap.
+  # 2026-10-07: recalibrated 0.50 -> 0.95 (theta 1.817 -> 0.182) so the ladder picks
+  # K=2 (5, 8) for LeNet-5 on its own (eta 0.281) while keeping K=1 for LR inference
+  # (K=2 eta 0.098); window (0.098, 0.281). Calibrated, not measured. Region grouping
+  # keeps its own theta below (pinned at the old derived 1.817) so Table 3 groups do
+  # not move.
+  load_overlap_fraction: 0.95
+
+  # ---- theta for REGION GROUPING (§5.3.2), deliberately NOT the ladder's -------
+  #
+  # The two gates have OPPOSITE SIGN. A maintenance rung ADDS keys to remove padded
+  # board work, so it is admitted while eta > theta: a LOWER theta buys more keys.
+  # A region merge REMOVES a key and pays padding for it, so it is admitted while
+  # eta < theta: a HIGHER theta gives up more keys. Sharing one number therefore
+  # tunes one gate and pins the other shut, and that is what shipped -- measured
+  # over 70 compiled plans, region grouping fired in 2, neither of them a paper
+  # workload, because every real merge sits above the ladder's theta.
+  #
+  # The numbers, on LeNetSq8 (8 limbs, q0=60, binary rotations): the cheapest
+  # pairwise merge has eta = 1.010, so grouping needs theta >= 1.01 to fire at all,
+  # while the paper's §4.3 maintenance benchmark reproduces its measured K=2 only
+  # below 0.894. No single theta satisfies both; 1.05 here fires the merge (8
+  # shapes -> 7 groups, 3.4 GB, 51 -> 45 per-slot region keys) while the ladder
+  # keeps its own 0.783 and its K=2.
+  #
+  # NOT derived from B and R, unlike the ladder's theta: there the benefit is
+  # seconds of proving and the cost seconds of loading, so their ratio IS the
+  # threshold. Here both sides are CRS bytes, so there is no seconds-to-seconds
+  # ratio to derive -- this is a policy knob for how much padded proving work a
+  # saved key is worth. 0 restores the old single-number behaviour.
+  # 0 = USE THE DERIVED MAINTENANCE THETA. The shipped configuration runs a SINGLE
+  # theta: at B = 0.63 the derived 1.817 already fires both gates (see the B block),
+  # so nothing here needs its own number and the R/B derivation stays the whole
+  # story. Retained as a knob only for the theta-sensitivity sweep, which has to be
+  # able to move the two gates independently to show where each turns on.
+  region_waste_theta: 1.8174603174603174
+
+  # ---- KEY-SWITCH maintenance-key cost model -------------------------------
+  #
+  # How many CRS keys the KEY-SWITCH maintenance family (relin / rotate) gets per
+  # prime slot is NOT set here: it is DERIVED per program from the constants below
+  # (see include/vfhe/MaintenanceCostModel.h and
+  # computing_num_relin_keys_FOR_PAPER.md, whose section numbers are cited).
+  #
+  # A key-switch board is built at a blueprint decomposition length Lq_bp and
+  # zero-pads digits [mod_count..Lq_bp); its size is O(Lq_bp^2). With ONE key that
+  # blueprint is the top of the chain, so a level-1 relin pays the level-L price —
+  # cheap for CRS storage, expensive for every low-level proof. With K keys the
+  # level range is cut into K buckets, each with its own blueprint at the bucket's
+  # top level, and an op proves against the smallest blueprint that covers it.
+  #
+  # rescale is deliberately NOT bucketed: its board takes no decomposition length
+  # (gen_board_rescale(pb, N, psi, q_last, u_bits)), so it is already one fixed
+  # per-limb circuit at every level and splitting it would emit K identical keys.
+
+  # BOARD SIZE MODEL:  size(cap) = alpha + gamma * cap^2   (GB)          [doc §2.1]
+  # Calibrate per (prover, ring degree) from any two baked keys of different cap.
+  # Current fit: N=2^14, 28-bit primes, measured Lq = 3/6/8 -> 9.34/14.07/18.4 GB;
+  # the fit predicts 18.97 at Lq=8. ~55% of the board is Lq-INDEPENDENT at these
+  # sizes, which is the whole reason more keys stop paying off.
+  #   quadratic knee  L0 = sqrt(alpha/gamma) = 6.68,  L0^2 = 44.6
+  # Two rungs are only worth separating if gamma*(c2^2 - c1^2) >~ alpha, i.e. if
+  # their caps differ by at least L0^2 in SQUARED cap                    [doc §4.1]
+  maint_board_alpha_gb: 7.8
+  maint_board_gamma_gb: 0.175
+
+  # RESIDENCY. A CRS key is a working set, not a setup artifact: it must be parsed
+  # into RAM to be used and the deserialized form is private per prover process.
+  # Once the working set clears the host budget, loading stops being paid once and
+  # becomes per-proof reloading — which is why K=3 lost to K=2 despite proving
+  # faster.                                                              [doc §2.2]
+  #
+  # M, in GB. MUST equal the prover's HECATE_SCHED_HOST_GB, or the compiler picks a
+  # ladder for a residency budget the scheduler does not enforce.
+  maint_host_residency_gb: 300
+  # Everything resident that is NOT a key-switch key (pointwise/region/universal/
+  # rescale boards). W(K) counts key-switch keys only — 171 GB at K=1 on the
+  # benchmark — while M is denominated against the whole host, whose measured
+  # residency there was 228 GB. 228 - 171 = 57.
+  maint_reserved_host_gb: 57
+  # lambda: W(K) is admitted while W(K) + reserved <= lambda * M. NOT 1.0 on
+  # purpose. The doc's own optimum (K=2) has a 326 GB working set against M=300, so
+  # the literal §4.2 rule "largest K with W(K) <= M" rejects the configuration it
+  # measured as best by -30%. 326/300 = 1.087, so 1.1 admits K=2 and still rejects
+  # K=3 (432/300 = 1.44), reproducing the measurement. Set to 1.0 for the doc's
+  # literal rule.
+  maint_residency_slack: 1.1
+
+  # tau — PER-LIMB-PROOF FIXED COST, seconds, in  t(size) = tau + size/R.
+  # The part of a key-switch proof that does NOT scale with the board at all
+  # (witness generation, GPU setup) — the reason prove time falls far less than the
+  # size model predicts.                                                  [doc §3]
+  # Solved from the benchmark: 672 s / 35 limb-proofs = 19.2 s at cap 8 (19.0 GB),
+  # and the -9% relin swing from cap-8-everywhere to the K=5 ladder (weighted mean
+  # size 15.05 GB):  (tau + 15.05/R) / (tau + 19.0/R) = 0.91.
+  #
+  # tau lives HERE, with the maint_ prefix, while its partner R does not: R is a
+  # property of the MACHINE (see the bandwidth block above), tau is a property of a
+  # PROOF PATH. The key-switch path's witness generation and setup are not the
+  # region path's, so a region cost model needs its own tau and must not borrow
+  # this one.
+  maint_prove_fixed_s: 10.9
+
+  # theta: the MARGINAL WASTE GATE, and the thing that actually decides K.
+  #
+  # NOT AN INPUT ANY MORE -- it is DERIVED from the machine block above as
+  #
+  #   theta = R * (1 - phi) / B  =  2.29 * 0.50 / 1.90  =  0.603
+  #
+  # by tools/gen_prime_catalog.py, and emitted as kMaintWasteTheta. Setting
+  # active.maint_waste_threshold here is an error: the value is a consequence of
+  # R, B and the overlap fraction, and letting it be typed independently is how it
+  # drifted out of agreement with them in the first place.
+  #
+  # What it means: a ladder makes every proof carry zero padding -- an op at level
+  # m capped at c pays size(c) - size(m). Summed over the level histogram that is
+  # Waste(K), and the K-th rung is worth its residency only if
+  #
+  #   eta(K) = [Waste(K) - Waste(K+1)] / [W(K+1) - W(K)]  >  theta
+  #
+  # i.e. it removes more than theta GB of padding per GB of key it makes resident.
+  # Both sides are GB, so theta is dimensionless and comparable across chain
+  # lengths and ring degrees in a way K* and a raw byte budget are not.
+  #
+  # The same gate serves the REGION-key grouping (RegionGroupCostModel.h): it is a
+  # property of the machine, not of a proof path, so both models divide by it.
+  #
+  # To sweep it without touching the catalog: HECATE_VFHE_MAINT_WASTE_THETA.
+
+  # Prover processes to run PER GPU (ProverPool workers and scheduler servers).
+  #
+  # A proof is single-threaded on the host and only ~25-35% GPU-resident: the rest
+  # is CRS load, R1CS witness generation and is_satisfied. With one process per GPU
+  # the measured aggregate GPU duty cycle was 16.4% and 8 of 128 cores were busy.
+  # Running k per GPU interleaves k proofs' host phases behind one device, so the
+  # GPU stays fed. Since ~1/3 of a proof is GPU work, k ~= 3 is where a device
+  # saturates; past that you add host parallelism without GPU headroom.
+  #
+  # COST: each process independently allocates its enc_qs device mirror, which
+  # scales with the circuit (0.22 GB at 262k R1CS rows, 12.4 GB at 14.6M). k big
+  # shapes concurrently on one 46 GB card will OOM, so heavy shapes are admitted
+  # one-at-a-time per GPU regardless of k (see HECATE_CRS_MAX_HEAVY). Each process
+  # also holds its own resident CRS keys in HOST memory (1-14 GB each).
+  #
+  # 1 = the previous one-process-per-GPU behaviour. Runtime override:
+  # HECATE_PER_GPU_SERVERS.
+  per_gpu_servers: 1
+
+  # High 2-adicity forces p = k*2^25+1, so provable primes cannot cluster near 2^25;
+  # the chain below instead selects the TIGHT 2^30.04..2^31.21 cluster (all 2-adicity
+  # >= 25, so the SNARK's ~2^24 QAP domain still builds) and matches the factor to it.
+  rescaling_factor: 31
+  # Compiler's max ciphertext level = q_count - 1, so an 8-limb chain is levels
+  # 0..7. It also fixes the prover's blueprint length Lq_bp = level_upper_bound+1:
+  # prove_relin pads to Lq_pad = max(Lq_bp, mod_count), so Lq_bp MUST be >= the
+  # real chain length or the key-switch board grows with mod_count and one crs_id
+  # maps to two different R1CS (fnv mismatch at prove). A shorter uniform 28-bit
+  # chain still works here — its top digits are simply zero-padded (§3.2).
+  level_upper_bound: 5   # ADVISORY ONLY -- derived as q_count-1; see _derived_level_upper_bound
+
+# Q-chain primes (ciphertext modulus chain).
+Q_buckets:
+  - bit_width: 60
+    prover_field_bucket_bits: 60
+    # Q0_60 (first) is the Lattigo bootstrap-chain bottom prime, proved on the CPU
+    # big-int path. LatticeZKSink dispatches it by VALUE (q0_big), but it MUST also
+    # be prover-bound via the X-macro: the independent verifier's dispatch_verify
+    # switches ONLY over VFHE_FOREACH_PROVER_BOUND_SLOT, so leaving q0 out made every
+    # q0 proof fall to `default: slot_bound=false` -> "not prover-bound in this
+    # build" -> REJECT, even though the prover had proved it correctly. The binding
+    # below names the SAME field the q0_big branch uses (B60FpParamsBase::p_int is
+    # this prime; B60Cbig::q_int==0 selects the big-int path in ProverField.h).
+    # It has 2-adicity 40 (p-1 = 2^40*odd) so the SNARK QAP FFT domain fits at N=2^15.
+    explicit_values:
+      - {value: 576475045954584577, prover_base: B60FpParamsBase, prover_params: B60Cbig}   # Q0_60: 2-adicity 40 (prover big-int q0)
+      # Bootstrap logqi=60 STAGE primes (x8): high-2-adicity (>=26) so the
+      # lattice-zkSNARK QAP FFT domain for bit-decomposition gadgets (modup /
+      # rescale / relin, ~2^21 constraints) builds in their fields. Placed right
+      # after q0 so the runtime stage-pool (catalog order) draws THESE 8 first
+      # (q0 is excluded as residual). Prover-bound (B60* big-int fields).
+      - {value: 1152921504204193793, prover_base: B60FpParamsBaseS8,  prover_params: B60CbigS8}   # 60b 2adic 27
+      - {value: 1152921499909226497, prover_base: B60FpParamsBaseS9,  prover_params: B60CbigS9}   # 60b 2adic 27
+      - {value: 1152921493869428737, prover_base: B60FpParamsBaseS10, prover_params: B60CbigS10}  # 60b 2adic 31
+      - {value: 1152921492728578049, prover_base: B60FpParamsBaseS11, prover_params: B60CbigS11}  # 60b 2adic 26
+      - {value: 1152921490111332353, prover_base: B60FpParamsBaseS12, prover_params: B60CbigS12}  # 60b 2adic 29
+      - {value: 1152921488702046209, prover_base: B60FpParamsBaseS13, prover_params: B60CbigS13}  # 60b 2adic 26
+      - {value: 1152921488098066433, prover_base: B60FpParamsBaseS14, prover_params: B60CbigS14}  # 60b 2adic 27
+      - {value: 1152921487225651201, prover_base: B60FpParamsBaseS15, prover_params: B60CbigS15}  # 60b 2adic 26
+      # Legacy 60-bit primes (low 2-adicity, NOT used by the bootstrap stage pool
+      # since the 8 above are drawn first; kept as bare catalog entries).
+      - 1152921504577486849   # 2-adicity 22
+      - 1152921504556515329   # 2-adicity 24
+      - 1152921504555466753   # 2-adicity 20
+      - 1152921504542883841   # 2-adicity 20
+      - 1152921504508280833   # 2-adicity 21
+  - bit_width: 28
+    prover_field_bucket_bits: 28
+    # Each entry either a bare int (no prover binding) OR a mapping with
+    # {value, prover_base, prover_params}. Slots with a prover binding get
+    # included in the X-macro that LatticeZKSink expands.
+    # ORDER MATTERS: provableChain (lib/Runtime/lattigo/catalog.go) takes the FIRST
+    # q_count entries of this bucket as the Q chain, so the chain head must be the
+    # primes whose real size matches active.rescaling_factor (=30). These six are a
+    # tight 2^30.04..2^31.21 cluster (<=1.2 bits of spread => <=1.2 bits of scale lost
+    # per rescale) and every one has 2-adicity >= 25, so the bit-decomposition
+    # gadgets' ~2^24 QAP domains still build in their fields.
+    #
+    # The two small primes (2^27.32 / 2^28.81) are kept in the catalog but moved to
+    # the TAIL: at rescaling_factor=30 they are SMALLER than the scale, so rescaling
+    # by them would make the scale grow rather than shrink. They must not be drawn
+    # into the chain head.
+    explicit_values:
+      - {value: 1107296257, prover_base: B28FpParamsBase3, prover_params: B28C15_3}  # 2^30.04, 2adic 25
+      - {value: 1711276033, prover_base: B28FpParamsBase4, prover_params: B28C15_4}  # 2^30.67, 2adic 25
+      - {value: 1811939329, prover_base: B28FpParamsBase5, prover_params: B28C15_5}  # 2^30.75, 2adic 26
+      # NOTE: 2013265921 (k=60) is reserved as the special prime P0_28 below, so
+      # it is intentionally absent from the Q chain (RNS moduli must be distinct).
+      - {value: 2113929217, prover_base: B28FpParamsBase7, prover_params: B28C15_7}  # 2^30.98, 2adic 25
+      - {value: 2281701377, prover_base: B28FpParamsBase8, prover_params: B28C15_8}  # 2^31.09, 2adic 27
+      - {value: 2483027969, prover_base: B28FpParamsBase9, prover_params: B28C15_9}  # 2^31.21, 2adic 26
+      # 7th chain limb, prover-bound (B28FpParamsBase10/B28C15_10) so a depth-5
+      # circuit fits without dacapo inserting a bootstrap. 2^31.34 keeps the
+      # chain spread at 1.3 bits against rescaling_factor=30.
+      - {value: 2717908993, prover_base: B28FpParamsBase10, prover_params: B28C15_10}  # 2^31.34, 2adic 25
+      - {value: 2885681153, prover_base: B28FpParamsBase11, prover_params: B28C15_11}  # 2^31.43, 2adic 26
+      # Limbs 9..12, prover-bound (B28FpParamsBase12..15 / B28C15_12..15). Twelve
+      # is the HARD ceiling for this bucket: the prover fixes Fp_type::s = 25, so a
+      # chain prime must have the form k*2^25+1, and an exhaustive scan of that form
+      # over [2^30, 2^32) -- the range compatible with rescaling_factor=30 -- yields
+      # exactly 13 primes. 2013265921 (k=60) is reserved as P below, leaving these
+      # twelve for Q. A 13th limb needs either a smaller QAP domain or the 60-bit
+      # big-int fields (whose CRS keys are ~6x larger).
+      - {value: 3221225473, prover_base: B28FpParamsBase12, prover_params: B28C15_12}  # 2^31.58, 2adic 30
+      - {value: 3489660929, prover_base: B28FpParamsBase13, prover_params: B28C15_13}  # 2^31.70, 2adic 28
+      - {value: 3892314113, prover_base: B28FpParamsBase14, prover_params: B28C15_14}  # 2^31.86, 2adic 27
+      # 2adic exactly 25 (k = 125 = 5^3): clears the 2^25 QAP domain with nothing to
+      # spare, so it is the first casualty if a board ever needs a bigger domain.
+      - {value: 4194304001, prover_base: B28FpParamsBase15, prover_params: B28C15_15}  # 2^31.97, 2adic 25
+      # Too small for rescaling_factor=30 (would grow the scale on rescale); kept for
+      # a future lower-scale configuration only.
+      - {value: 167772161,  prover_base: B28FpParamsBase,  prover_params: B28C15}    # 2^27.32, 2adic 25
+      - {value: 469762049,  prover_base: B28FpParamsBase2, prover_params: B28C15_2}  # 2^28.81, 2adic 26
+  # Extra 28-bit Q primes (auto-generated, NOT prover-bound) to deepen the chain
+  # for running real benchmarks.
+  - bit_width: 28
+    count: 8
+    prover_field_bucket_bits: 28
+
+  # ---- Bootstrap STAGE primes ----
+  # The Lattigo CKKS bootstrap REQUESTS stage primes by logqi for CoeffsToSlots /
+  # EvalMod / SlotsToCoeffs / P. Exact distribution (HECATE_DUMP_BTPSCHED=1,
+  # residual = q0 60-bit + 6x28-bit, N=2^15): stage Q = {39:3, 60:8, 56:4},
+  # stage P = {61:4}. PINNED to catalog primes whose actual bit-length == logqi
+  # and 2-adicity >= 26 (so bit-decomposition gadgets' ~2^21..2^25 QAP domains
+  # build in their fields), preserving bootstrap numerics. Values/roots:
+  # tools/find_bootstrap_stage_primes.py. Prover-bound (B60* big-int fields).
+  # logqi=60 stages are in the 60-bit bucket above (drawn first after q0).
+  - bit_width: 39
+    prover_field_bucket_bits: 60
+    explicit_values:
+      - {value: 549286051841, prover_base: B60FpParamsBaseS1, prover_params: B60CbigS1}  # 39b 2adic 26
+      - {value: 549084725249, prover_base: B60FpParamsBaseS2, prover_params: B60CbigS2}  # 39b 2adic 27
+      - {value: 548816289793, prover_base: B60FpParamsBaseS3, prover_params: B60CbigS3}  # 39b 2adic 27
+  - bit_width: 56
+    prover_field_bucket_bits: 60
+    explicit_values:
+      - {value: 72057593031294977, prover_base: B60FpParamsBaseS4, prover_params: B60CbigS4}  # 56b 2adic 26
+      - {value: 72057592225988609, prover_base: B60FpParamsBaseS5, prover_params: B60CbigS5}  # 56b 2adic 26
+      - {value: 72057590950920193, prover_base: B60FpParamsBaseS6, prover_params: B60CbigS6}  # 56b 2adic 27
+      - {value: 72057590346940417, prover_base: B60FpParamsBaseS7, prover_params: B60CbigS7}  # 56b 2adic 26
+
+# P-chain primes (key-switching auxiliary modulus).
+P_buckets:
+  - bit_width: 28
+    prover_field_bucket_bits: 28
+    # The single residual special prime P0_28, prover-bound (B28FpParamsBase6).
+    explicit_values:
+      - {value: 2013265921, prover_base: B28FpParamsBase6, prover_params: B28C15_6}  # k=60, special prime P0_28
+  # ---- Bootstrap STAGE P primes ----
+  # The bootstrap key-switch requests LogP = [61,61,61,61] (4 P primes at
+  # logqi=61). Pinned to high-2-adicity (>=26) 61-bit catalog primes, role P.
+  - bit_width: 61
+    prover_field_bucket_bits: 60
+    explicit_values:
+      - {value: 2305843009146585089, prover_base: B60FpParamsBaseS16, prover_params: B60CbigS16}  # 61b 2adic 26
+      - {value: 2305843007334645761, prover_base: B60FpParamsBaseS17, prover_params: B60CbigS17}  # 61b 2adic 28
+      - {value: 2305843004314746881, prover_base: B60FpParamsBaseS18, prover_params: B60CbigS18}  # 61b 2adic 26
+      - {value: 2305843003308113921, prover_base: B60FpParamsBaseS19, prover_params: B60CbigS19}  # 61b 2adic 29
+
+# Free-form notes carried through to the generated header for traceability.
+notes: |
+  Unified catalog spanning all three consumers (SEAL backend, Hecate compiler,
+  lattice-zksnark prover). Slot IDs: <role><index>_<bucket_bit_width>. The
+  bootstrap stage primes (39/56/60/61-bit, 2-adicity>=26) are pinned so the
+  Lattigo bootstrap chain is fully catalog-bound AND prover-bound (big-int B60*
+  fields). See tools/find_bootstrap_stage_primes.py + plan.md Phase A/B.

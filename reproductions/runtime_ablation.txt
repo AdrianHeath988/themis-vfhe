@@ -1,0 +1,72 @@
+Runtime ablation (Figure 7, §8.4) — LeNet-5 with each runtime optimization disabled
+==================================================================================
+
+Assumes the build in README.md is done and its environment is still live.
+Uses the LeNet-5 program and key store of LeNet5.txt.
+
+
+One-line run
+------------
+bash reproductions/runtime_ablation.sh
+
+Full output goes to results/runtime_ablation_lenet5_<ts>/ (one directory per arm
+with its prove.log, verify.log and proof artifacts); the terminal gets one line per
+step and the table at the end. Exits 0 iff every arm's verify ACCEPTs.
+
+  ARMS="base nobatch"   run a subset (default "base noacache noprefetch nobatch";
+                        base always runs, it is the normalization)
+  PLAN=<dir>            key store (default ~/.hevm/vfhe-crs-plan-lenet5)
+  SUMMARY_ONLY=1 OUT=<run dir>   re-print a finished run's table
+
+An existing LeNet-5 key store is reused (keygen skipped); without one, step 4
+bakes it as LeNet5.txt step 6 (2.7 h, 10 TB free). Wall time with keys present:
+4.2 h (rebuild ~30 min, then ~45 min prove + ~6 min verify per arm).
+
+WORKLOAD=atapoor runs the same arms on the 2-layer NN, three repetitions each;
+the paper does not report that run.
+
+
+Arms
+----
+LeNet-5 is compiled once with all compiler optimizations (LeNet5.txt step 4).
+Every arm proves that same compile on 8 GPUs with the LeNet5.txt step 7 command,
+overriding exactly one variable:
+
+  base        (none)                    all runtime optimizations
+  noacache    HECATE_A_CACHE=0          w/o opportunistic A caching: the expanded
+                                        A matrix is always regenerated (fused path)
+  noprefetch  HECATE_SCHED_PREFETCH=0   w/o prefetching: no CRS read-ahead onto
+                                        idle servers
+  nobatch     HECATE_SCHED_BATCH=1      w/o batching: one trace per PROVE
+
+Each arm is verified independently at 8 threads; the proofs are the same circuit
+in every arm, so all four must ACCEPT with the same proof count.
+
+
+Reading the table
+-----------------
+prove            the `latency (s)` line of that arm's prove.log
+norm             prove(arm) / prove(base) (the bars of Figure 7)
+scheduler tally  evictions and prefetched keys from the scheduler's final tally
+
+Prefetch can only read ahead add/mul/mulcp/addcp keys: rotate, relin and rescale
+keys warm on their first PROVE. LeNet-5's maintenance work is almost all rotations,
+so its base run prefetches only a handful of keys (prefetched = 8, one per GPU);
+the noprefetch arm is expected to be close to base.
+
+
+Expected
+--------
+The summary of the run the paper reports.
+
+chain N=2^14, Q = 8x30, P = 31; caps [4,5,8]; FHE 21.857631845 s
+scheduler: SCHED_KEYS=1, HOST_GB=300, 1 server per GPU; arms interleaved
+
+  arm         disabled by              reps prove(s)  norm    min..max (s)      verify(s)  prefetched  evicts  verdict
+  base        -                        1    2543.4    1.000   2543.4..2543.4    336.9      8.0         268     ACCEPT
+  noacache    HECATE_A_CACHE=0         1    2565.9    1.009   2565.9..2565.9    331.4      8.0         267     ACCEPT
+  noprefetch  HECATE_SCHED_PREFETCH=0  1    2556.3    1.005   2556.3..2556.3    353.0      0.0         260     ACCEPT
+  nobatch     HECATE_SCHED_BATCH=1     1    3872.8    1.523   3872.8..3872.8    356.9      8.0         267     ACCEPT
+
+prove = mean over reps; norm = mean(arm) / mean(base); verify at 8 threads.
+total 250 min

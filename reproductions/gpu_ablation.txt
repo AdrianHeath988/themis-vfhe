@@ -1,0 +1,62 @@
+GPU scaling (Figure 8, §8.4) — LeNet-5 proved on 1, 2, 4 and 8 GPUs
+===================================================================
+
+Assumes the build in README.md is done and its environment is still live.
+Uses the LeNet-5 program and key store of LeNet5.txt; only the number of GPUs changes
+between runs.
+
+
+One-line run
+------------
+bash reproductions/gpu_ablation.sh
+
+Full output goes to results/gpu_ablation_<ts>/ (one gpus_<n>/ directory per run,
+with its prove.log, verify.log and proof artifacts); the terminal gets one line
+per step and the scaling table at the end. Exits 0 iff every run's verify
+ACCEPTs.
+
+  GPUS="8 1"   run a subset of GPU counts (default "8 4 2 1", largest first)
+  PLAN=<dir>   key store (default ~/.hevm/vfhe-crs-plan-lenet5)
+  WIPE=1       delete $PLAN and re-bake it (2.7 h, 10 TB free)
+  SUMMARY_ONLY=1 OUT=<run dir>   re-print a finished run's table
+
+An existing LeNet-5 key store from LeNet5.sh is reused, so keygen is skipped.
+Without one, step 5 bakes it exactly as LeNet5.txt step 6. Wall time with keys
+present: 11 h (rebuild ~30 min; prove ~42 min at 8 GPUs, roughly doubling per
+halving; verify ~6 min per run).
+
+
+What is held fixed
+------------------
+Steps 1-5 are LeNet5.txt steps 1-6 (chain N=2^14 / 8x30 / P=31, rebuild,
+trace + compile, FHE baseline, keygen if needed). Every prove run uses the
+LeNet5.txt step 7 command with one change:
+
+  HECATE_PROVE_GPUS=<n>      n prover servers, one per GPU, on devices 0..n-1
+
+Same keys, same scheduler settings (SCHED_KEYS=1, HOST_GB=300, BATCH=8,
+prefetch on, A-cache on), same OMP_NUM_THREADS=11 per server. Each run writes
+its own artifacts and is checked by the independent verifier at 8 threads.
+
+
+Reading the table
+-----------------
+prove       the `latency (s)` line of that run's prove.log
+speedup     prove(1 GPU) / prove(n GPUs)
+efficiency  speedup / n
+
+
+Expected
+--------
+The summary of the run the paper reports.
+
+chain N=2^14, Q = 8x30, P = 31; caps [4,5,8]; FHE 21.603698076 s
+
+  GPUs  prove (s)   speedup   efficiency  proofs             verify
+  1     19063.3     1.00x     100%        1671 PASS / 0 FAIL ACCEPT
+  2     9682.6      1.97x     98%         1671 PASS / 0 FAIL ACCEPT
+  4     5028.0      3.79x     95%         1671 PASS / 0 FAIL ACCEPT
+  8     2522.4      7.56x     94%         1671 PASS / 0 FAIL ACCEPT
+
+speedup = prove(1 GPU) / prove(n GPUs); efficiency = speedup / n
+total 663 min

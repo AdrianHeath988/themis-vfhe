@@ -1,0 +1,12 @@
+add_mlir_dialect_library(EarthTools
+ GenPoly.cpp
+ Chebyshev.cpp
+ DEPENDS
+ HecateEarthOpsIncGen
+ HecateEarthTransformsIncGen
+ LINK_LIBS
+ PUBLIC
+ EarthDialect
+ MLIRIR
+ MLIRAnalysis
+ )

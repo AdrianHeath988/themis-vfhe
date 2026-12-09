@@ -1,0 +1,9 @@
+{
+  "entries": [
+    {"op_index": 7, "limb_index": 0, "op_kind": "add", "topology_key": "ADD_LIMB_0_Q14_28", "trace_buffer_bytes": 0, "mod_count": 3, "next_reuse": -1, "rgn_id": 2, "rgn_crs_id": "region_legacy00000000", "rgn_mi": 1, "rgn_mc": 3, "rgn_src": "0", "mnt_cap": 0, "mnt_crs_id": ""}
+  ],
+  "chain_edges": [
+  ],
+  "regions": [
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "entries": [
+    {"op_index": 10, "limb_index": 0, "op_kind": "mulcp", "topology_key": "PMUL_LIMB_0_Q14_28", "trace_buffer_bytes": 0, "mod_count": 5, "next_reuse": -1, "rgn_id": 0, "rgn_crs_id": "region_deadbeefcafe", "rgn_mi": 0, "rgn_mc": 2, "rgn_src": "", "rgn_gspec": "mulcp-addcp:0-addcp-mulcp:2", "rgn_bm": 4, "rgn_off": 0, "mnt_cap": 0, "mnt_crs_id": ""},
+    {"op_index": 11, "limb_index": 0, "op_kind": "addcp", "topology_key": "PMUL_LIMB_0_Q14_28", "trace_buffer_bytes": 0, "mod_count": 5, "next_reuse": -1, "rgn_id": 0, "rgn_crs_id": "region_deadbeefcafe", "rgn_mi": 1, "rgn_mc": 2, "rgn_src": "0", "rgn_gspec": "mulcp-addcp:0-addcp-mulcp:2", "rgn_bm": 4, "rgn_off": 0, "mnt_cap": 0, "mnt_crs_id": ""},
+    {"op_index": 12, "limb_index": 0, "op_kind": "mulcp", "topology_key": "PMUL_LIMB_0_Q14_28", "trace_buffer_bytes": 0, "mod_count": 5, "next_reuse": -1, "rgn_id": 1, "rgn_crs_id": "region_deadbeefcafe", "rgn_mi": 2, "rgn_mc": 2, "rgn_src": "", "rgn_gspec": "mulcp-addcp:0-addcp-mulcp:2", "rgn_bm": 4, "rgn_off": 2, "mnt_cap": 0, "mnt_crs_id": ""},
+    {"op_index": 13, "limb_index": 0, "op_kind": "addcp", "topology_key": "PMUL_LIMB_0_Q14_28", "trace_buffer_bytes": 0, "mod_count": 5, "next_reuse": -1, "rgn_id": 1, "rgn_crs_id": "region_deadbeefcafe", "rgn_mi": 3, "rgn_mc": 2, "rgn_src": "2", "rgn_gspec": "mulcp-addcp:0-addcp-mulcp:2", "rgn_bm": 4, "rgn_off": 2, "mnt_cap": 0, "mnt_crs_id": ""}
+  ],
+  "chain_edges": [
+  ],
+  "regions": [
+  ]
+}

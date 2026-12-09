@@ -1,0 +1,293 @@
+
+#include "hecate/Dialect/Earth/Analysis/CandidateAnalysis.h"
+#include "hecate/Dialect/Earth/IR/EarthOps.h"
+#include "hecate/Dialect/Earth/IR/HEParameterInterface.h"
+#include "hecate/Dialect/Earth/Transforms/Passes.h"
+#include "mlir/Dialect/Func/IR/FuncOps.h"
+
+#include "hecate/Dialect/Earth/Analysis/CandidateAnalysis.h"
+#include "mlir/Dialect/SCF/IR/SCF.h"
+/* #include "hecate/Dialect/Earth/Analysis/ScaleManagementUnit.h" */
+#include "hecate/Dialect/Earth/Transforms/Common.h"
+#include "mlir/IR/BuiltinAttributes.h"
+#include "mlir/Pass/PassManager.h"
+#include "mlir/Transforms/Passes.h"
+#include "llvm/Support/Format.h"
+#include <random>
+
+namespace hecate {
+namespace earth {
+#define GEN_PASS_DEF_DACAPOPLANNER
+#include "hecate/Dialect/Earth/Transforms/Passes.h.inc"
+} // namespace earth
+} // namespace hecate
+
+using namespace mlir;
+
+/* #define DEBUG_TYPE "dacapo" */
+#define DEBUG_TYPE "Debug"
+
+namespace {
+/// Pass to bufferize Arith ops.
+struct DaCapoPlannerPass
+    : public hecate::earth::impl::DaCapoPlannerBase<DaCapoPlannerPass> {
+  DaCapoPlannerPass() {}
+  DaCapoPlannerPass(hecate::earth::DaCapoPlannerOptions ops) {
+    this->waterline = ops.waterline;
+    this->output_val = ops.output_val;
+  }
+
+  void runOnOperation() override {
+
+    auto func = getOperation();
+    mlir::OpBuilder builder(func);
+    mlir::IRRewriter rewriter(builder);
+
+    /* func.dump(); */
+    auto &ca = getAnalysis<hecate::CandidateAnalysis>();
+
+    // to, bestplan{latency, cutted_edges, return_type}
+    DenseMap<int64_t,
+             std::tuple<double, SmallVector<int64_t, 4>, SmallVector<Type, 4>,
+                        mlir::func::FuncOp, SmallVector<bool, 2>>>
+        bestPlan;
+    DenseMap<int64_t, Type> bypassInputTypes;
+
+    SmallVector<mlir::Type, 4> inputTypes;
+    SmallVector<bool, 2> inputBypasses;
+    // prevent DCE to scf.forOp
+    func.walk([&](mlir::scf::ForOp forOp) {
+      for (auto arg : forOp.getRegionIterArgs()) {
+        builder.setInsertionPointAfterValue(arg);
+        auto btp = builder.create<hecate::earth::DummyOp>(arg.getLoc(), arg);
+        rewriter.replaceAllUsesExcept(arg, btp, btp);
+      }
+    });
+
+    inputTypes =
+        hecate::earth::getInputValueTypes(func, builder, waterline, output_val);
+    for (auto argval : func.getArguments()) {
+      /* auto tp = mlir::RankedTensorType::get( */
+      /*     llvm::SmallVector<int64_t, 1>{1}, */
+      /*     builder.getType<hecate::earth::CipherType>(waterline, 0)); */
+      /* inputTypes.push_back(tp); */
+      inputBypasses.push_back(true);
+    }
+    bestPlan[0] = {0.0, {}, inputTypes, {}, inputBypasses};
+
+    auto mod = mlir::ModuleOp::create(func.getLoc());
+
+    // pm : PassManager_BootstrappingPlanner
+    // pmC : PassManager_CoverageRecorder
+    PassManager pm(mod.getContext()), pmC(mod.getContext());
+    // add check partitioning, and separate passmanager,
+    pm.addNestedPass<func::FuncOp>(hecate::earth::createBootstrapPlacement());
+    pm.addNestedPass<func::FuncOp>(hecate::earth::createCodeSegmentation());
+    pm.addNestedPass<func::FuncOp>(
+        hecate::earth::createProactiveRescaling({waterline, output_val}));
+    pm.addNestedPass<func::FuncOp>(hecate::earth::createEarlyModswitch());
+    pm.addPass(mlir::createCanonicalizerPass());
+    pm.addPass(mlir::createCSEPass());
+    pm.addNestedPass<func::FuncOp>(hecate::earth::createLatencyEstimator());
+
+    pmC.addNestedPass<func::FuncOp>(hecate::earth::createBootstrapPlacement());
+    pmC.addNestedPass<func::FuncOp>(hecate::earth::createCodeSegmentation());
+    pmC.addNestedPass<func::FuncOp>(
+        hecate::earth::createCoverageRecorder({waterline, 0.5}));
+
+    int64_t setNum =
+        func->getAttrOfType<mlir::IntegerAttr>("selected_set").getInt();
+    /* llvm::errs() << "RETOPID " << ca.getRetOpid() << '\n'; */
+    for (auto to : ca.getCandidates()) {
+      double optCost = std::numeric_limits<double>::max();
+      func::FuncOp optFunc;
+      LLVM_DEBUG(llvm::dbgs() << to << " s btp_targets: ";
+                 for (auto bbbb
+                      : ca.getTargets(to, setNum)) llvm::dbgs()
+                 << bbbb << " ";
+                 llvm::dbgs() << '\n';);
+      /* llvm::errs() << "RETOPID " << ca.getRetOpid() << '\n'; */
+      /* llvm::errs() << "To " << to << " :  "; */
+      /* for (auto ttt : ca.toFromMap[to]) */
+      /*   llvm::errs() << ttt << " "; */
+      /* llvm::errs() << '\n'; */
+      /* llvm::errs() << "toFromMap Size: " << ca.toFromMap[to].size() << '\n';
+       */
+      for (auto from : ca.toFromMap[to]) {
+        auto vif = ca.getValueInfo(from);
+        auto dup = func.clone();
+        dup.setName((func.getName() + "_" + std::to_string(from) + "_" +
+                     std::to_string(to))
+                        .str());
+        dup->setAttr("cutted_edge", builder.getDenseI64ArrayAttr({from, to}));
+        dup->setAttr("btp_target",
+                     builder.getDenseI64ArrayAttr(ca.getTargets(from, setNum)));
+        /* if (to == ca.getRetOpid()) { */
+        /*   llvm::errs() << "LAST BOOTSTRAP TARGETS "; */
+
+        /*   llvm::errs() << "FROM : " << from << '\n'; */
+        /*   for (auto tt : ca.getTargets(from, setNum)) */
+        /*     llvm::errs() << tt << " "; */
+        /*   llvm::errs() << '\n'; */
+        /* } */
+
+        dup->setAttr(
+            "segment_input",
+            builder.getDenseI64ArrayAttr(ca.getValueInfo(from)->getLiveOuts()));
+        dup->setAttr("segment_inputType",
+                     builder.getTypeArrayAttr(std::get<2>(bestPlan[from])));
+        dup->setAttr("segment_return", builder.getDenseI64ArrayAttr(
+                                           ca.getValueInfo(to)->getLiveOuts()));
+        dup->setAttr("is_mid_segment", builder.getBoolAttr(true));
+
+        dup->setAttr("segment_bypassType",
+                     builder.getBoolArrayAttr(std::get<4>(bestPlan[from])));
+        dup->setAttr("segment_returnBypasses",
+                     builder.getBoolArrayAttr(ca.getBypassTypeOfLiveOuts(to)));
+        mod.push_back(dup);
+        if (pm.run(mod).failed()) {
+          llvm::dbgs() << "pm Pass failed" << '\n';
+          dup.dump();
+          assert(0 && "Pass failed inside DaCapo explorer");
+        }
+        /* dup.dump(); */
+
+        double cost = dup->getAttrOfType<mlir::FloatAttr>("est_latency")
+                          .getValueAsDouble() +
+                      std::get<0>(bestPlan[from]);
+        if (cost < optCost) {
+          auto plan = std::get<1>(bestPlan[from]);
+          plan.push_back(to);
+          llvm::SmallVector<Type, 4> retTypes;
+          retTypes.append(inputTypes);
+          retTypes.append(mlir::SmallVector<Type, 4>(dup.getResultTypes()));
+          llvm::SmallVector<bool, 2> bypassTypes;
+          bypassTypes.append(inputBypasses);
+          bypassTypes.append(ca.getBypassTypeOfLiveOuts(to));
+          bestPlan[to] = {cost, plan, retTypes, dup.clone(), bypassTypes};
+          optCost = cost;
+        }
+        dup.erase();
+      }
+
+      // calculate the coverage [to] as [from]
+      if (to != ca.getRetOpid()) {
+        auto dup = func.clone();
+        dup->setAttr("cutted_edge",
+                     builder.getDenseI64ArrayAttr({to, ca.getRetOpid()}));
+        dup->setAttr("btp_target",
+                     builder.getDenseI64ArrayAttr(ca.getTargets(to, setNum)));
+        dup->setAttr("segment_input", builder.getDenseI64ArrayAttr(
+                                          ca.getValueInfo(to)->getLiveOuts()));
+        dup->setAttr("segment_inputType",
+                     builder.getTypeArrayAttr(std::get<2>(bestPlan[to])));
+        dup->setAttr("segment_return", builder.getDenseI64ArrayAttr({}));
+        dup->setAttr("segment_inputBypasses",
+                     builder.getBoolArrayAttr(std::get<4>(bestPlan[to])));
+        dup->setAttr("segment_returnBypasses", builder.getBoolArrayAttr({}));
+        mod.push_back(dup);
+        /* llvm::errs() << "to: " << to << '\n'; */
+        /* for (auto tt : ca.getValueInfo(to)->getLiveOuts()) */
+        /*   llvm::errs() << tt << " "; */
+        /* llvm::errs() << '\n'; */
+        /* for (auto ttt : std::get<2>(bestPlan[to])) */
+        /*   llvm::errs() << ttt << " "; */
+        /* llvm::errs() << "====liveouts" << '\n'; */
+        if (pmC.run(mod).failed()) {
+          llvm::dbgs() << "pmC Pass failed" << '\n';
+          dup.dump();
+          assert(0 && "Pass failed inside DaCapo explorer");
+        }
+        auto &&coverages =
+            dup->getAttrOfType<mlir::DenseI64ArrayAttr>("coverages")
+                .asArrayRef();
+        /* llvm::errs() << "to " << to << "coverage " << coverages.front() << "
+         * " */
+        /*              << coverages.back() << '\n'; */
+        bool is_mid_section = false;
+        if (dup->hasAttr("is_mid_section")) {
+          is_mid_section =
+              func->getAttrOfType<mlir::BoolAttr>("is_mid_section").getValue();
+        }
+        ca.pushFromCoverage(to, mlir::SmallVector<int64_t, 2>(coverages),
+                            is_mid_section);
+        dup.erase();
+      }
+      LLVM_DEBUG(
+          llvm::dbgs() << '\n';
+          llvm::dbgs() << "-------------BestPlan Until " << to << '\n';
+          llvm::dbgs() << " latency : " << std::get<0>(bestPlan[to]) << '\n';
+          llvm::dbgs() << " cutted Edges : ";
+          for (auto a
+               : std::get<1>(bestPlan[to])) llvm::dbgs()
+          << a << " ";
+          llvm::dbgs() << '\n';
+          llvm::dbgs() << " to retType : "; for (auto a
+                                                 : std::get<2>(bestPlan[to])) {
+            llvm::dbgs() << a << " ";
+          } llvm::dbgs() << '\n';
+          llvm::dbgs() << " to liveouts bypass type : ";
+          for (auto a
+               : std::get<4>(bestPlan[to])) {
+            llvm::dbgs() << a << " ";
+          } llvm::dbgs()
+          << '\n';
+
+          llvm::dbgs() << '\n'; llvm::dbgs() << "--------------------------\n";
+          if (to > 0) {
+            std::get<3>(bestPlan[to]).dump();
+            llvm::dbgs() << '\n';
+            llvm::dbgs() << '\n';
+          });
+    }
+
+    auto targets =
+        ca.sortTargets(setNum, std::get<1>(bestPlan[ca.getRetOpid()]));
+    /* llvm::errs() << "LAST TARGET\n"; */
+    /* for (auto tt : targets) */
+    /*   llvm::errs() << tt << " "; */
+    auto retTypes = std::get<3>(bestPlan[ca.getRetOpid()]).getResultTypes();
+
+    /* llvm::errs() << "LAST BEST PLAN \n"; */
+    /* std::get<3>(bestPlan[ca.getRetOpid()]).dump(); */
+    /* llvm::outs() << llvm::format("Estimated Latency: %lf (sec) \n", */
+    /*                              std::get<0>(bestPlan[ca.getRetOpid()]) / */
+    /*                                  1000000); */
+    /* llvm::outs() << "Number of Bootstrapping: " << targets.size() << '\n'; */
+
+    LLVM_DEBUG(llvm::dbgs() << "Estimated Latency : "
+                            << std::get<0>(bestPlan[ca.getRetOpid()]) << '\n';
+               std::get<3>(bestPlan[ca.getRetOpid()]).dump();
+               llvm::dbgs()
+               << " FINAL Bootstrapping Target : " << targets.size() << '\n';
+               llvm::dbgs() << "RetOpid : " << ca.getRetOpid() << '\n';
+               llvm::dbgs() << "--------------------------\n";
+               for (auto dd
+                    : std::get<1>(bestPlan[ca.getRetOpid()])) llvm::dbgs()
+               << dd << " ";
+               llvm::dbgs() << '\n';);
+    func->setAttr("btp_target", builder.getDenseI64ArrayAttr(targets));
+    func->setAttr("return_type", builder.getTypeArrayAttr(retTypes));
+    /* llvm::errs() << "RETURN_TYPE \n"; */
+    /* for (auto tt : retTypes) { */
+    /*   llvm::errs() << tt << '\n'; */
+    /* } */
+    /* if (ca.getIdMap().size()) { */
+    /*   auto idMap = ca.getIdMap(); */
+    /*   SmallVector<int64_t, 2> convertedTarget; */
+    /*   for (auto tt : targets) { */
+    /*     convertedTarget.push_back(idMap[tt]); */
+    /*   } */
+    /*   func->setAttr("btp_target", */
+    /*                 builder.getDenseI64ArrayAttr(convertedTarget)); */
+    /* } */
+
+    markAnalysesPreserved<hecate::CandidateAnalysis>();
+    /* llvm::errs() << __FILE__ << " : " << __LINE__ << '\n'; */
+  }
+
+  void getDependentDialects(DialectRegistry &registry) const override {
+    registry.insert<hecate::earth::EarthDialect>();
+  }
+};
+} // namespace

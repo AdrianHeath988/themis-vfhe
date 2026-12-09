@@ -1,0 +1,236 @@
+{
+ "note": "Measured .crs sizes; the fit behind CrsSizeModel. bytes = 1275.2*constraints + 986.5*statement + 3.721e8 (native), x5.3 for the big-int field. Max error 7.4% over these rows.",
+ "keys": [
+  {
+   "crs_id": "add__Q16_28__g1",
+   "p_int": 1811939329,
+   "constraints": 16384,
+   "statement": 49152,
+   "bytes": 413127240
+  },
+  {
+   "crs_id": "add__Q17_28__g1",
+   "p_int": 2113929217,
+   "constraints": 16384,
+   "statement": 49152,
+   "bytes": 413127240
+  },
+  {
+   "crs_id": "modswitch__Q15_28__g1",
+   "p_int": 1711276033,
+   "constraints": 16384,
+   "statement": 32768,
+   "bytes": 408407800
+  },
+  {
+   "crs_id": "add__Q14_28__g1",
+   "p_int": 1107296257,
+   "constraints": 16384,
+   "statement": 49152,
+   "bytes": 413127240
+  },
+  {
+   "crs_id": "modswitch__Q14_28__g1",
+   "p_int": 1107296257,
+   "constraints": 16384,
+   "statement": 32768,
+   "bytes": 408407800
+  },
+  {
+   "crs_id": "add__Q15_28__g1",
+   "p_int": 1711276033,
+   "constraints": 16384,
+   "statement": 49152,
+   "bytes": 413127240
+  },
+  {
+   "crs_id": "mul__Q20_28__g1",
+   "p_int": 2717908993,
+   "constraints": 40960,
+   "statement": 57344,
+   "bytes": 484953848
+  },
+  {
+   "crs_id": "mul__Q14_28__g1",
+   "p_int": 1107296257,
+   "constraints": 40960,
+   "statement": 57344,
+   "bytes": 484953848
+  },
+  {
+   "crs_id": "mul__Q15_28__g1",
+   "p_int": 1711276033,
+   "constraints": 40960,
+   "statement": 57344,
+   "bytes": 484953848
+  },
+  {
+   "crs_id": "mul__Q19_28__g1",
+   "p_int": 2483027969,
+   "constraints": 40960,
+   "statement": 57344,
+   "bytes": 484953848
+  },
+  {
+   "crs_id": "mul__Q17_28__g1",
+   "p_int": 2113929217,
+   "constraints": 40960,
+   "statement": 57344,
+   "bytes": 484953848
+  },
+  {
+   "crs_id": "mul__Q21_28__g1",
+   "p_int": 2885681153,
+   "constraints": 40960,
+   "statement": 57344,
+   "bytes": 484953848
+  },
+  {
+   "crs_id": "mul__Q18_28__g1",
+   "p_int": 2281701377,
+   "constraints": 40960,
+   "statement": 57344,
+   "bytes": 484953848
+  },
+  {
+   "crs_id": "mul__Q16_28__g1",
+   "p_int": 1811939329,
+   "constraints": 40960,
+   "statement": 57344,
+   "bytes": 484953848
+  },
+  {
+   "crs_id": "mul__Q14_28__g1",
+   "p_int": 1107296257,
+   "constraints": 40960,
+   "statement": 57344,
+   "bytes": 484953848
+  },
+  {
+   "crs_id": "mul__Q15_28__g1",
+   "p_int": 1711276033,
+   "constraints": 40960,
+   "statement": 57344,
+   "bytes": 484953848
+  },
+  {
+   "crs_id": "region_b18ceda94e1bd86a__Q14_28",
+   "p_int": 1107296257,
+   "constraints": 90112,
+   "statement": 114688,
+   "bytes": 598724344
+  },
+  {
+   "crs_id": "region_3d1eeefa09394252__Q15_28",
+   "p_int": 1711276033,
+   "constraints": 90112,
+   "statement": 131072,
+   "bytes": 603442936
+  },
+  {
+   "crs_id": "region_3d1eeefa09394252__Q14_28",
+   "p_int": 1107296257,
+   "constraints": 90112,
+   "statement": 131072,
+   "bytes": 603442936
+  },
+  {
+   "crs_id": "region_23ad657b__Q16_28",
+   "p_int": 1811939329,
+   "constraints": 106496,
+   "statement": 139264,
+   "bytes": 605802232
+  },
+  {
+   "crs_id": "region_33c64436__Q17_28",
+   "p_int": 2113929217,
+   "constraints": 106496,
+   "statement": 147456,
+   "bytes": 608161528
+  },
+  {
+   "crs_id": "region_33c64436__Q15_28",
+   "p_int": 1711276033,
+   "constraints": 106496,
+   "statement": 147456,
+   "bytes": 608161528
+  },
+  {
+   "crs_id": "region_33c64436__Q18_28",
+   "p_int": 2281701377,
+   "constraints": 106496,
+   "statement": 147456,
+   "bytes": 608161528
+  },
+  {
+   "crs_id": "region_23ad657b__Q17_28",
+   "p_int": 2113929217,
+   "constraints": 106496,
+   "statement": 139264,
+   "bytes": 605802232
+  },
+  {
+   "crs_id": "region_33c64436__Q14_28",
+   "p_int": 1107296257,
+   "constraints": 106496,
+   "statement": 147456,
+   "bytes": 608161528
+  },
+  {
+   "crs_id": "region_33c64436__Q16_28",
+   "p_int": 1811939329,
+   "constraints": 106496,
+   "statement": 147456,
+   "bytes": 608161528
+  },
+  {
+   "crs_id": "region_23ad657b__Q14_28",
+   "p_int": 1107296257,
+   "constraints": 106496,
+   "statement": 139264,
+   "bytes": 605802232
+  },
+  {
+   "crs_id": "region_23ad657b__Q15_28",
+   "p_int": 1711276033,
+   "constraints": 106496,
+   "statement": 139264,
+   "bytes": 605802232
+  },
+  {
+   "crs_id": "rescale_dropped__Q15_28__g1",
+   "p_int": 1711276033,
+   "constraints": 753664,
+   "statement": 557056,
+   "bytes": 2004340472
+  },
+  {
+   "crs_id": "rescale__Q14_28__g1",
+   "p_int": 1107296257,
+   "constraints": 786432,
+   "statement": 589827,
+   "bytes": 2027672152
+  },
+  {
+   "crs_id": "relin__P0_28__g1",
+   "p_int": 2013265921,
+   "constraints": 2727936,
+   "statement": 1982464,
+   "bytes": 5603446520
+  },
+  {
+   "crs_id": "relin__Q15_28__g1",
+   "p_int": 1711276033,
+   "constraints": 2768896,
+   "statement": 2048001,
+   "bytes": 6073864216
+  },
+  {
+   "crs_id": "relin__Q14_28__g1",
+   "p_int": 1107296257,
+   "constraints": 2768896,
+   "statement": 2048001,
+   "bytes": 6073864216
+  }
+ ]
+}

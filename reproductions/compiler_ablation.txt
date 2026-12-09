@@ -1,0 +1,90 @@
+Compiler ablation (Figure 6, §8.4) — LeNet-5 and Harris with compiler optimizations disabled
+============================================================================================
+
+Assumes the build in README.md is done and its environment is still live.
+Uses the LeNet-5 program and key store of LeNet5.txt.
+
+
+One-line run
+------------
+WORKLOAD=lenet5 bash reproductions/compiler_ablation.sh                      # Figure 6
+WORKLOAD=harris ARMS="full nogroup" bash reproductions/compiler_ablation.sh  # grouping, §8.4
+
+Full output goes to results/compiler_ablation_<workload>_<ts>/ (one directory per
+arm with its compiled plan, keygen/prove/verify logs and proof artifacts); the
+terminal gets one line per step and the table at the end. Exits 0 iff every proved
+arm's verify ACCEPTs.
+
+  WORKLOAD=lenet5|harris LeNet-5 (default) or Harris corner
+  ARMS="full nobucket"   run a subset (default "full noregion nobucket nogroup" for
+                         LeNet-5, "full noregion nogroup" for Harris; full always
+                         runs, it is the normalization)
+  PLAN=<dir>             key store (default ~/.hevm/vfhe-crs-plan-lenet5 or -harris)
+  VERIFY_THREADS="8 128" verify thread counts (the paper uses 8)
+  SUMMARY_ONLY=1 OUT=<run dir>   re-print a finished run's table
+
+With the workload's key store present, keygen only bakes the keys an arm needs that
+the store lacks, and the script asks for 1 TB free. Without a store, the first arm
+bakes it (10 TB free for LeNet-5, 6 TB for Harris). The paper's runs took 6.3 h for
+LeNet-5 with the store present and 3 h for the two Harris arms without one.
+
+
+Arms
+----
+Only the hecate-opt flags change; every arm is compiled from the same trace,
+proved on 8 GPUs with the LeNet5.txt step 7 settings, and verified independently.
+
+  full      --vfhe-regions                           all optimizations
+  noregion  (no --vfhe-regions)                      w/o region formation: every
+                                                     pointwise op is its own proof
+  nobucket  --vfhe-regions --vfhe-maint-force-k=1    w/o level-aware maintenance
+                                                     blueprints: one key-switch rung
+                                                     at the top cap (8)
+  nogroup   --vfhe-regions --vfhe-region-force-g=<shapes>
+                                                     w/o region grouping: one region
+                                                     key per distinct shape
+
+An arm whose compiled sidecar + crs_plan are byte-identical to full's is the same
+circuit and is not re-proved; its row reuses full's numbers and says so. At the
+region theta (1.817) LeNet-5 already has 8 shapes -> 8 groups, so nogroup compiles
+to full's plan exactly. The paper therefore measures grouping on Harris, where
+7 shapes become 6 groups.
+
+The full compile is restored in examples/optimized at the end.
+
+
+Reading the table
+-----------------
+prove       the `latency (s)` line of that arm's prove.log
+verify      wall time of build/bin/verify at the first VERIFY_THREADS count
+norm        arm / full (the bars of Figure 6)
+keys/size   keys the proofs loaded (.crs + .vk + .meta), not the whole store
+
+
+Expected
+--------
+The summaries of the runs the paper reports.
+
+LeNet-5
+chain N=2^14, Q = 8x30, P = 31; FHE 23.396284167 s; verify at 8 threads
+
+  arm       prove(s)  norm    verify(s) norm    keys   size (TB)    caps     groups  proofs/verdict
+  full      2557.3    1.000   370.9     1.000   337    7.41         (4,5,8)  8->8    1671 ACCEPT
+  noregion  2540.2    0.993   350.1     0.944   319    7.34         (4,5,8)  -       2261 ACCEPT
+  nobucket  2580.6    1.009   396.9     1.070   201    4.43         (8)      8->8    1671 ACCEPT
+  nogroup   2557.3    1.000   370.9     1.000   337    7.41         (4,5,8)  8->8    1671 ACCEPT  [plan identical to full; full run reused]
+
+norm = arm / full. keys/size = keys the proofs loaded (.crs + .vk + .meta).
+verify at 128 threads: full 367.44 s; noregion 361.37 s; nobucket 503.72 s; nogroup 367.44 s;
+total 380 min
+
+Harris corner
+chain N=2^14, Q = 8x30, P = 31; FHE 5.515297626 s; verify at 8 threads
+
+  arm       prove(s)  norm    verify(s) norm    keys   size (TB)    caps     groups  proofs/verdict
+  full      1127.1    1.000   108.4     1.000   209    4.91         (7,8)    7->6    454 ACCEPT
+  nogroup   1134.2    1.006   100.3     0.925   215    4.91         (7,8)    7->7    454 ACCEPT
+
+norm = arm / full. keys/size = keys the proofs loaded (.crs + .vk + .meta).
+verify at 128 threads: full 114.71 s; nogroup 120.37 s;
+total 178 min

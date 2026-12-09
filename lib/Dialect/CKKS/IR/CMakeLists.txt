@@ -1,0 +1,9 @@
+add_mlir_dialect_library(CKKSDialect 
+	CKKSDialect.cpp 
+	ArithOpInterfaceImpl.cpp
+	SCFOpInterfaceImpl.cpp
+        DEPENDS
+        HecateCKKSOpsIncGen 
+	LINK_LIBS
+       	PUBLIC
+       	MLIRIR)

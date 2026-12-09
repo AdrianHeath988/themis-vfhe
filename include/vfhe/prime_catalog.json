@@ -1,0 +1,847 @@
+{
+  "version": 1,
+  "spec_source": "tools/prime_catalog.spec.yaml",
+  "spec_sha256": "f26536a058f7d9e8ca9ac49221a0cddeb36ccdb292ad5fa39b3d19a4a855287e",
+  "generator_version": "0.1",
+  "N_options": [
+    4096,
+    8192,
+    16384,
+    32768,
+    65536
+  ],
+  "active": {
+    "N_log2": 14,
+    "q_count": 8,
+    "rescaling_factor": 31,
+    "level_upper_bound": 7,
+    "per_gpu_servers": 1,
+    "maint_board_alpha_gb": 7.8,
+    "maint_board_gamma_gb": 0.175,
+    "maint_host_residency_gb": 300.0,
+    "maint_reserved_host_gb": 57.0,
+    "maint_residency_slack": 1.1,
+    "load_bandwidth_gbps": 0.63,
+    "prove_bandwidth_gbps": 2.29,
+    "load_overlap_fraction": 0.95,
+    "maint_prove_fixed_s": 10.9,
+    "region_waste_theta": 1.8174603174603174,
+    "region_waste_theta_resolved": 1.8174603174603174,
+    "maint_waste_threshold": 0.1817460317460319
+  },
+  "slots": [
+    {
+      "id": "Q0_60",
+      "role": "Q",
+      "bit_width": 60,
+      "value": "576475045954584577",
+      "prover_field_bucket_bits": 60,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ],
+      "prover_binding": {
+        "prover_base": "B60FpParamsBase",
+        "prover_params": "B60Cbig"
+      }
+    },
+    {
+      "id": "Q1_60",
+      "role": "Q",
+      "bit_width": 60,
+      "value": "1152921504204193793",
+      "prover_field_bucket_bits": 60,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ],
+      "prover_binding": {
+        "prover_base": "B60FpParamsBaseS8",
+        "prover_params": "B60CbigS8"
+      }
+    },
+    {
+      "id": "Q2_60",
+      "role": "Q",
+      "bit_width": 60,
+      "value": "1152921499909226497",
+      "prover_field_bucket_bits": 60,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ],
+      "prover_binding": {
+        "prover_base": "B60FpParamsBaseS9",
+        "prover_params": "B60CbigS9"
+      }
+    },
+    {
+      "id": "Q3_60",
+      "role": "Q",
+      "bit_width": 60,
+      "value": "1152921493869428737",
+      "prover_field_bucket_bits": 60,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ],
+      "prover_binding": {
+        "prover_base": "B60FpParamsBaseS10",
+        "prover_params": "B60CbigS10"
+      }
+    },
+    {
+      "id": "Q4_60",
+      "role": "Q",
+      "bit_width": 60,
+      "value": "1152921492728578049",
+      "prover_field_bucket_bits": 60,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ],
+      "prover_binding": {
+        "prover_base": "B60FpParamsBaseS11",
+        "prover_params": "B60CbigS11"
+      }
+    },
+    {
+      "id": "Q5_60",
+      "role": "Q",
+      "bit_width": 60,
+      "value": "1152921490111332353",
+      "prover_field_bucket_bits": 60,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ],
+      "prover_binding": {
+        "prover_base": "B60FpParamsBaseS12",
+        "prover_params": "B60CbigS12"
+      }
+    },
+    {
+      "id": "Q6_60",
+      "role": "Q",
+      "bit_width": 60,
+      "value": "1152921488702046209",
+      "prover_field_bucket_bits": 60,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ],
+      "prover_binding": {
+        "prover_base": "B60FpParamsBaseS13",
+        "prover_params": "B60CbigS13"
+      }
+    },
+    {
+      "id": "Q7_60",
+      "role": "Q",
+      "bit_width": 60,
+      "value": "1152921488098066433",
+      "prover_field_bucket_bits": 60,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ],
+      "prover_binding": {
+        "prover_base": "B60FpParamsBaseS14",
+        "prover_params": "B60CbigS14"
+      }
+    },
+    {
+      "id": "Q8_60",
+      "role": "Q",
+      "bit_width": 60,
+      "value": "1152921487225651201",
+      "prover_field_bucket_bits": 60,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ],
+      "prover_binding": {
+        "prover_base": "B60FpParamsBaseS15",
+        "prover_params": "B60CbigS15"
+      }
+    },
+    {
+      "id": "Q9_60",
+      "role": "Q",
+      "bit_width": 60,
+      "value": "1152921504577486849",
+      "prover_field_bucket_bits": 60,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ]
+    },
+    {
+      "id": "Q10_60",
+      "role": "Q",
+      "bit_width": 60,
+      "value": "1152921504556515329",
+      "prover_field_bucket_bits": 60,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ]
+    },
+    {
+      "id": "Q11_60",
+      "role": "Q",
+      "bit_width": 60,
+      "value": "1152921504555466753",
+      "prover_field_bucket_bits": 60,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ]
+    },
+    {
+      "id": "Q12_60",
+      "role": "Q",
+      "bit_width": 60,
+      "value": "1152921504542883841",
+      "prover_field_bucket_bits": 60,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ]
+    },
+    {
+      "id": "Q13_60",
+      "role": "Q",
+      "bit_width": 60,
+      "value": "1152921504508280833",
+      "prover_field_bucket_bits": 60,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ]
+    },
+    {
+      "id": "Q14_28",
+      "role": "Q",
+      "bit_width": 28,
+      "value": "1107296257",
+      "prover_field_bucket_bits": 28,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ],
+      "prover_binding": {
+        "prover_base": "B28FpParamsBase3",
+        "prover_params": "B28C15_3"
+      }
+    },
+    {
+      "id": "Q15_28",
+      "role": "Q",
+      "bit_width": 28,
+      "value": "1711276033",
+      "prover_field_bucket_bits": 28,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ],
+      "prover_binding": {
+        "prover_base": "B28FpParamsBase4",
+        "prover_params": "B28C15_4"
+      }
+    },
+    {
+      "id": "Q16_28",
+      "role": "Q",
+      "bit_width": 28,
+      "value": "1811939329",
+      "prover_field_bucket_bits": 28,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ],
+      "prover_binding": {
+        "prover_base": "B28FpParamsBase5",
+        "prover_params": "B28C15_5"
+      }
+    },
+    {
+      "id": "Q17_28",
+      "role": "Q",
+      "bit_width": 28,
+      "value": "2113929217",
+      "prover_field_bucket_bits": 28,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ],
+      "prover_binding": {
+        "prover_base": "B28FpParamsBase7",
+        "prover_params": "B28C15_7"
+      }
+    },
+    {
+      "id": "Q18_28",
+      "role": "Q",
+      "bit_width": 28,
+      "value": "2281701377",
+      "prover_field_bucket_bits": 28,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ],
+      "prover_binding": {
+        "prover_base": "B28FpParamsBase8",
+        "prover_params": "B28C15_8"
+      }
+    },
+    {
+      "id": "Q19_28",
+      "role": "Q",
+      "bit_width": 28,
+      "value": "2483027969",
+      "prover_field_bucket_bits": 28,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ],
+      "prover_binding": {
+        "prover_base": "B28FpParamsBase9",
+        "prover_params": "B28C15_9"
+      }
+    },
+    {
+      "id": "Q20_28",
+      "role": "Q",
+      "bit_width": 28,
+      "value": "2717908993",
+      "prover_field_bucket_bits": 28,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ],
+      "prover_binding": {
+        "prover_base": "B28FpParamsBase10",
+        "prover_params": "B28C15_10"
+      }
+    },
+    {
+      "id": "Q21_28",
+      "role": "Q",
+      "bit_width": 28,
+      "value": "2885681153",
+      "prover_field_bucket_bits": 28,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ],
+      "prover_binding": {
+        "prover_base": "B28FpParamsBase11",
+        "prover_params": "B28C15_11"
+      }
+    },
+    {
+      "id": "Q22_28",
+      "role": "Q",
+      "bit_width": 28,
+      "value": "3221225473",
+      "prover_field_bucket_bits": 28,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ],
+      "prover_binding": {
+        "prover_base": "B28FpParamsBase12",
+        "prover_params": "B28C15_12"
+      }
+    },
+    {
+      "id": "Q23_28",
+      "role": "Q",
+      "bit_width": 28,
+      "value": "3489660929",
+      "prover_field_bucket_bits": 28,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ],
+      "prover_binding": {
+        "prover_base": "B28FpParamsBase13",
+        "prover_params": "B28C15_13"
+      }
+    },
+    {
+      "id": "Q24_28",
+      "role": "Q",
+      "bit_width": 28,
+      "value": "3892314113",
+      "prover_field_bucket_bits": 28,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ],
+      "prover_binding": {
+        "prover_base": "B28FpParamsBase14",
+        "prover_params": "B28C15_14"
+      }
+    },
+    {
+      "id": "Q25_28",
+      "role": "Q",
+      "bit_width": 28,
+      "value": "4194304001",
+      "prover_field_bucket_bits": 28,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ],
+      "prover_binding": {
+        "prover_base": "B28FpParamsBase15",
+        "prover_params": "B28C15_15"
+      }
+    },
+    {
+      "id": "Q26_28",
+      "role": "Q",
+      "bit_width": 28,
+      "value": "167772161",
+      "prover_field_bucket_bits": 28,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ],
+      "prover_binding": {
+        "prover_base": "B28FpParamsBase",
+        "prover_params": "B28C15"
+      }
+    },
+    {
+      "id": "Q27_28",
+      "role": "Q",
+      "bit_width": 28,
+      "value": "469762049",
+      "prover_field_bucket_bits": 28,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ],
+      "prover_binding": {
+        "prover_base": "B28FpParamsBase2",
+        "prover_params": "B28C15_2"
+      }
+    },
+    {
+      "id": "Q28_28",
+      "role": "Q",
+      "bit_width": 28,
+      "value": "268042241",
+      "prover_field_bucket_bits": 28,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ]
+    },
+    {
+      "id": "Q29_28",
+      "role": "Q",
+      "bit_width": 28,
+      "value": "265420801",
+      "prover_field_bucket_bits": 28,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ]
+    },
+    {
+      "id": "Q30_28",
+      "role": "Q",
+      "bit_width": 28,
+      "value": "264634369",
+      "prover_field_bucket_bits": 28,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ]
+    },
+    {
+      "id": "Q31_28",
+      "role": "Q",
+      "bit_width": 28,
+      "value": "263454721",
+      "prover_field_bucket_bits": 28,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ]
+    },
+    {
+      "id": "Q32_28",
+      "role": "Q",
+      "bit_width": 28,
+      "value": "263323649",
+      "prover_field_bucket_bits": 28,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ]
+    },
+    {
+      "id": "Q33_28",
+      "role": "Q",
+      "bit_width": 28,
+      "value": "261881857",
+      "prover_field_bucket_bits": 28,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ]
+    },
+    {
+      "id": "Q34_28",
+      "role": "Q",
+      "bit_width": 28,
+      "value": "261488641",
+      "prover_field_bucket_bits": 28,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ]
+    },
+    {
+      "id": "Q35_28",
+      "role": "Q",
+      "bit_width": 28,
+      "value": "260702209",
+      "prover_field_bucket_bits": 28,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ]
+    },
+    {
+      "id": "Q36_39",
+      "role": "Q",
+      "bit_width": 39,
+      "value": "549286051841",
+      "prover_field_bucket_bits": 60,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ],
+      "prover_binding": {
+        "prover_base": "B60FpParamsBaseS1",
+        "prover_params": "B60CbigS1"
+      }
+    },
+    {
+      "id": "Q37_39",
+      "role": "Q",
+      "bit_width": 39,
+      "value": "549084725249",
+      "prover_field_bucket_bits": 60,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ],
+      "prover_binding": {
+        "prover_base": "B60FpParamsBaseS2",
+        "prover_params": "B60CbigS2"
+      }
+    },
+    {
+      "id": "Q38_39",
+      "role": "Q",
+      "bit_width": 39,
+      "value": "548816289793",
+      "prover_field_bucket_bits": 60,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ],
+      "prover_binding": {
+        "prover_base": "B60FpParamsBaseS3",
+        "prover_params": "B60CbigS3"
+      }
+    },
+    {
+      "id": "Q39_56",
+      "role": "Q",
+      "bit_width": 56,
+      "value": "72057593031294977",
+      "prover_field_bucket_bits": 60,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ],
+      "prover_binding": {
+        "prover_base": "B60FpParamsBaseS4",
+        "prover_params": "B60CbigS4"
+      }
+    },
+    {
+      "id": "Q40_56",
+      "role": "Q",
+      "bit_width": 56,
+      "value": "72057592225988609",
+      "prover_field_bucket_bits": 60,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ],
+      "prover_binding": {
+        "prover_base": "B60FpParamsBaseS5",
+        "prover_params": "B60CbigS5"
+      }
+    },
+    {
+      "id": "Q41_56",
+      "role": "Q",
+      "bit_width": 56,
+      "value": "72057590950920193",
+      "prover_field_bucket_bits": 60,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ],
+      "prover_binding": {
+        "prover_base": "B60FpParamsBaseS6",
+        "prover_params": "B60CbigS6"
+      }
+    },
+    {
+      "id": "Q42_56",
+      "role": "Q",
+      "bit_width": 56,
+      "value": "72057590346940417",
+      "prover_field_bucket_bits": 60,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ],
+      "prover_binding": {
+        "prover_base": "B60FpParamsBaseS7",
+        "prover_params": "B60CbigS7"
+      }
+    },
+    {
+      "id": "P0_28",
+      "role": "P",
+      "bit_width": 28,
+      "value": "2013265921",
+      "prover_field_bucket_bits": 28,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ],
+      "prover_binding": {
+        "prover_base": "B28FpParamsBase6",
+        "prover_params": "B28C15_6"
+      }
+    },
+    {
+      "id": "P1_61",
+      "role": "P",
+      "bit_width": 61,
+      "value": "2305843009146585089",
+      "prover_field_bucket_bits": 60,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ],
+      "prover_binding": {
+        "prover_base": "B60FpParamsBaseS16",
+        "prover_params": "B60CbigS16"
+      }
+    },
+    {
+      "id": "P2_61",
+      "role": "P",
+      "bit_width": 61,
+      "value": "2305843007334645761",
+      "prover_field_bucket_bits": 60,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ],
+      "prover_binding": {
+        "prover_base": "B60FpParamsBaseS17",
+        "prover_params": "B60CbigS17"
+      }
+    },
+    {
+      "id": "P3_61",
+      "role": "P",
+      "bit_width": 61,
+      "value": "2305843004314746881",
+      "prover_field_bucket_bits": 60,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ],
+      "prover_binding": {
+        "prover_base": "B60FpParamsBaseS18",
+        "prover_params": "B60CbigS18"
+      }
+    },
+    {
+      "id": "P4_61",
+      "role": "P",
+      "bit_width": 61,
+      "value": "2305843003308113921",
+      "prover_field_bucket_bits": 60,
+      "ntt_friendly_for_N": [
+        4096,
+        8192,
+        16384,
+        32768,
+        65536
+      ],
+      "prover_binding": {
+        "prover_base": "B60FpParamsBaseS19",
+        "prover_params": "B60CbigS19"
+      }
+    }
+  ],
+  "notes": "Unified catalog spanning all three consumers (SEAL backend, Hecate compiler,\nlattice-zksnark prover). Slot IDs: <role><index>_<bucket_bit_width>. The\nbootstrap stage primes (39/56/60/61-bit, 2-adicity>=26) are pinned so the\nLattigo bootstrap chain is fully catalog-bound AND prover-bound (big-int B60*\nfields). See tools/find_bootstrap_stage_primes.py + plan.md Phase A/B."
+}

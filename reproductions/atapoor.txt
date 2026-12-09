@@ -1,0 +1,153 @@
+2-layer NN of Atapoor et al., k0=5 (Tables 4, 5 and 8) — N=2^13 / 6 limbs, end to end
+======================================================================================
+
+Assumes the build in README.md is done and its environment is still live.
+200 GB free for the key store (it reaches 168 GB). About 40 minutes on eight
+GPUs, 30 of them the rebuild in step 2.
+
+A program is executed in six stages - parameter setup, build, compile, keygen,
+prove, and verify - and what follows is a worked walkthrough of all six. The
+other walkthroughs in this directory follow the same steps.
+The prover does not check its own proofs: that takes the verification key, and
+the verification key holds the secret that would let its owner forge proofs.
+The verify stage checks every proof from the emitted artifacts, against the
+verification keys and the client's own expectation manifest.
+
+
+Environment
+-----------
+The requirements, the environment and the two build steps are in README.md
+("Requirements" and "Build"). Where a script or its comments refer to "the
+atapoor.txt Environment" or to "steps 2a/2b", they mean that environment and
+the README's build steps 1 (the prover library) and 2 (THEMIS).
+
+
+One-line run
+------------
+Steps 1-7 below, unattended. Full output goes to results/repro_atapoor_<ts>/;
+the terminal gets one line per step and the summary at the end. Exits 0 iff
+verify ACCEPTs.
+
+bash reproductions/atapoor.sh
+
+An existing $PLAN (~/.hevm/vfhe-crs-plan-atapoor) is refused; add WIPE=1 to
+delete it first. SUMMARY_ONLY=1 OUT=<run dir> re-prints a finished run's summary.
+
+
+1. Chain -> 2^13 / 6 limbs
+--------------------------
+Edit tools/prime_catalog.spec.yaml, `active:` block only: N_log2: 13, q_count: 6.
+Leave rescaling_factor at 31.
+
+python3 tools/gen_prime_catalog.py --out-profile profiled_LATTIGO_CPU.json
+python3 tools/gen_prime_catalog.py --out-profile profiled_SEAL_CPU.json
+
+
+2. Rebuild
+----------
+The catalog header changed, and ninja does not relink the Go library on its own.
+This is the top-level build of README.md again, and takes about 30 minutes.
+
+rm -f build/lib/libLATTIGO_HEVM.so
+(cd $HECATE/build && ninja)
+[ -d ~/.hevm/LATTIGO ] && mv ~/.hevm/LATTIGO ~/.hevm/LATTIGO.old.$(date +%s)
+
+The Python runtime reuses the FHE context in ~/.hevm/LATTIGO and only
+regenerates it when absent, so it is moved aside whenever the chain changes.
+
+
+3. Chain env
+------------
+export HECATE_LATTIGO_LOGN=13 HECATE_LATTIGO_QCOUNT=6 HECATE_LATTIGO_QBITS=28 \
+       HECATE_LATTIGO_Q0BITS=28 HECATE_LATTIGO_PCOUNT=1 HECATE_LATTIGO_SCALE=30
+export ATAPOOR_K0=5
+cd $HECATE/examples
+
+
+4. Trace + compile
+------------------
+mkdir -p optimized/dacapo traced
+python3 benchmarks/Atapoor.py 5
+
+$HECATE/build/bin/hecate-opt --dacapo --enable-vfhe --vfhe-regions \
+  --ckks-config=$HECATE/profiled_LATTIGO_CPU.json --waterline=30 \
+  traced/Atapoor.mlir -o optimized/dacapo/Atapoor.30.mlir
+
+CAPS=$(python3 -c "import json;print(','.join(map(str,json.load(open('optimized/dacapo/Atapoor.30.maintenance_plan.json'))['caps'])))")
+echo "caps=[$CAPS]"
+
+
+5. Keygen
+---------
+export PLAN=$HOME/.hevm/vfhe-crs-plan-atapoor && mkdir -p $PLAN
+
+HECATE_CRS_PLAN_DIR=$PLAN HECATE_SCHED=0 HECATE_VFHE_SINK=lattice \
+HECATE_CRS_GENONLY=1 \
+HECATE_VFHE_MAINT_CAPS=$CAPS HECATE_CRS_CACHE=1 HECATE_CRS_GPU=1 \
+HECATE_QAP_GEN_GPU=1 HECATE_PROVE_GPUS=8 \
+  bash -c 'printf "\n" | python3 tests/Atapoor.py dacapo 30 LATTIGO CPU'
+
+find $PLAN -name '*.crs' | wc -l
+
+The key count must be 45; check it rather than the exit code. This stage exits 0
+and prints a healthy rms even when it generated nothing.
+
+Every key is two files: <id>.crs, the proving key, and <id>.vk, the verification
+key. The .vk files belong to the verifier. The prover never opens them, and on a
+real deployment they must not be copied to the proving host (ship *.crs and
+*.crs.meta only).
+
+
+6. Prove
+--------
+export PROOFS=$HECATE/results/atapoor/artifacts && mkdir -p $PROOFS
+export EXPECT=$HECATE/results/atapoor/atapoor.expect
+
+env HECATE_CRS_PLAN_DIR=$PLAN HECATE_VFHE_SINK=lattice HECATE_VFHE_MAINT_CAPS=$CAPS \
+HECATE_VFHE_PROOF_DIR=$PROOFS HECATE_EXPECT_OUT=$EXPECT \
+HECATE_CRS_CACHE=1 HECATE_CRS_GPU=1 HECATE_QAP_GPU=1 HECATE_QAP_GEN_GPU=1 \
+HECATE_SCHED=1 HECATE_SCHED_PREFETCH=1 HECATE_SCHED_KEYS=8 HECATE_SCHED_EVICT_OPS=32 \
+HECATE_SCHED_HOST_GB=800 HECATE_A_CACHE=1 HECATE_SCHED_BATCH=8 \
+HECATE_PROVE_GPUS=8 HECATE_PER_GPU_SERVERS=1 HECATE_PROOF_TIMING=1 \
+  bash -c 'printf "\n" | python3 tests/Atapoor.py dacapo 30 LATTIGO CPU'
+
+
+7. Verify (independent)
+-----------------------
+The script times this at 8 and 128 threads (VERIFY_THREADS="8 128"); the verdict
+comes from the 8-thread run and both must agree.
+
+S=optimized/dacapo/Atapoor.30._hecate_VFHENeuralNet.hevm
+
+OMP_NUM_THREADS=8 $HECATE/build/bin/verify $PROOFS $S.sidecar.json $S.crs_plan.json \
+  optimized/dacapo/Atapoor.30.mlir $PLAN --expect $EXPECT
+
+
+Expected
+--------
+The summary of the run the paper reports.
+
+caps          [3,5]
+proofs        114 PASS / 0 FAIL
+CRS           45 keys used, 167.6 GB, 558 s
+              (verifier: 45 distinct; store 45 keys, 167.6 GB)
+prove         64.791126467 s
+rms           2.0530145955564267e-06
+payload       114 files, 72.4 MB
+              region 55 / rescale 30 / relin 22 / rescale_dropped 7
+
+verify        3.41 s (8 threads), 3.29 s (128 threads)
+
+stage 7    verify: ACCEPT
+             per-proof    114 PASS / 0 FAIL
+             endpoints    419 / 911 pinned / 0 unpinned
+             composition  292 / 292 declared edges matched
+             nets         328809
+             cross-prime  327680/327680 shared value(s) agree
+
+total 41 min
+
+The k0 = 100 row of Table 8 is the same walkthrough with ATAPOOR_K0=100 and
+`python3 benchmarks/Atapoor.py 100`, against its own key store:
+`bash reproductions/atapoor_k100.sh`. It gave caps [3,5], 45 keys, 222.4 GB, prove 79.2 s, verify
+6.94 s at 8 threads, 464.7 MB of proofs.

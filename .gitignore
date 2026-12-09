@@ -1,0 +1,45 @@
+build
+build-debug
+.cache
+.root
+.undodir
+*.sw*
+*.un~
+dot
+*.bc
+# Ignore other MLIR files but not tests
+*.mlir
+!tests/mlir/**/*.mlir
+*.hevm
+*.o
+*.so
+*.dot
+*.csv
+!CMakeLists.txt
+*__pycache__
+*.cst
+*.nsys-rep
+*.sqlite
+!.gitignore
+!requirements.txt
+!versions.txt
+python/hecate/dist
+python/hecate/hecate.egg-info
+python/poly/dist
+python/poly/poly.egg-info
+examples/optimized
+examples/traced
+examples/data
+Session.vim
+.venv
+plan.md
+examples/ablation/sweep/
+
+# Benchmark run outputs (34 GB here): logs, proof artifacts, expectation manifests.
+results/
+
+# Python virtualenv (rerun.txt Prerequisites builds this in-tree).
+venv/
+
+# setuptools build metadata
+*.egg-info/
